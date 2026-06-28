@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inblelt+</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        /* Минимум CSS: темная тема и желтые акценты */
+        body {
+            background-color: #121212;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1, h2 { color: #ffd700; }
+        input, textarea, button {
+            width: 100%;
+            padding: 10px;
+            margin: 5px 0 15px;
+            background-color: #1e1e1e;
+            color: #fff;
+            border: 1px solid #333;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #ffd700;
+            color: #121212;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover { background-color: #e6c200; }
+        .post {
+            background-color: #1e1e1e;
+            border: 1px solid #333;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-left: 4px solid #ffd700;
+        }
+        .post-author {
+            color: #ffd700;
+            cursor: pointer;
+            font-weight: bold;
+            text-decoration: underline;
+        }
+        .post-date { font-size: 0.8em; color: #888; }
+        .hidden { display: none; }
+        #nav { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 20px;}
+        #nav button { width: auto; margin: 0; }
+    </style>
+</head>
+<body>
+
+    <div id="nav">
+        <h1>Inblelt+</h1>
+        <div id="user-info" class="hidden">
+            <span id="current-user"></span>
+            <button onclick="logout()">Выйти</button>
+        </div>
+    </div>
+
+    <div id="auth-section">
+        <h2>Вход / Регистрация</h2>
+        <input type="email" id="email" placeholder="Email" required>
+        <input type="password" id="password" placeholder="Пароль" required>
+        <button onclick="login()">Войти</button>
+        <button onclick="register()">Зарегистрироваться</button>
+        <p id="auth-error" style="color: #ff5555;"></p>
+    </div>
+
+    <div id="app-section" class="hidden">
+        
+        <div id="create-post-div">
+            <textarea id="post-content" rows="3" placeholder="Что нового?"></textarea>
+            <button onclick="createPost()">Опубликовать</button>
+        </div>
+
+        <div id="feed-header" style="display: flex; justify-content: space-between; align-items: center;">
+            <h2 id="feed-title">Лента</h2>
+            <button id="back-btn" class="hidden" onclick="loadPosts()">Вернуться в общую ленту</button>
+        </div>
+        
+        <div id="posts-container"></div>
+    </div>
+
+    <script>
+        // Инициализация Supabase с твоими ключами
+        const supabaseUrl = 'https://gawzzypfyjknhsemeube.supabase.co';
+        const supabaseKey = 'sb_publishable_B7MJZH60815AOYh8LPX7Bg_rmDFr1Wl';
+        const supabase = supabaseClient.createClient(supabaseUrl, supabaseKey);
+
+        let currentUser = null;
+
+        // Проверка состояния авторизации при загрузке
+        supabase.auth.onAuthStateChange((event, session) => {
+            currentUser = session?.user || null;
+            if (currentUser) {
+                document.getElementById('auth-section').classList.add('hidden');
+                document.getElementById('app-section').classList.remove('hidden');
+                document.getElementById('user-info').classList.remove('hidden');
+                document.getElementById('current-user').innerText = currentUser.email;
+                loadPosts();
+            } else {
+                document.getElementById('auth-section').classList.remove('hidden');
+                document.getElementById('app-section').classList.add('hidden');
+                document.getElementById('user-info').classList.add('hidden');
+            }
+        });
+
+        // Регистрация
+        async function register() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const { data, error } = await supabase.auth.signUp({ email, password });
+            if (error) document.getElementById('auth-error').innerText = error.message;
+            else alert('Регистрация успешна! Проверьте почту (если включено подтверждение) или войдите.');
+        }
+
+        // Авторизация
+        async function login() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+            if (error) document.getElementById('auth-error').innerText = 'Ошибка входа: ' + error.message;
+        }
+
+        // Выход
+        async function logout() {
+            await supabase.auth.signOut();
+        }
+
+        // Создание поста
+        async function createPost() {
+            const content = document.getElementById('post-content').value;
+            if (!content) return;
+
+            const { error } = await supabase.from('posts').insert([
+                { user_id: currentUser.id, content: content }
+            ]);
+
+            if (error) {
+                alert('Ошибка создания поста');
+                console.error(error);
+            } else {
+                document.getElementById('post-content').value = '';
+                loadPosts();
+            }
+        }
+
+        // Загрузка постов (общая лента или посты конкретного пользователя)
+        async function loadPosts(userId = null, username = null) {
+            let query = supabase.from('posts').select('*, profiles(username)').order('created_at', { ascending: false });
+            
+            if (userId) {
+                query = query.eq('user_id', userId);
+                document.getElementById('feed-title').innerText = `Посты пользователя ${username}`;
+                document.getElementById('back-btn').classList.remove('hidden');
+                document.getElementById('create-post-div').classList.add('hidden');
+            } else {
+                document.getElementById('feed-title').innerText = 'Лента';
+                document.getElementById('back-btn').classList.add('hidden');
+                document.getElementById('create-post-div').classList.remove('hidden');
+            }
+
+            const { data, error } = await query;
+            const container = document.getElementById('posts-container');
+            container.innerHTML = '';
+
+            if (data) {
+                data.forEach(post => {
+                    const date = new Date(post.created_at).toLocaleString('ru-RU');
+                    const postName = post.profiles?.username || 'Неизвестный';
+                    
+                    const postEl = document.createElement('div');
+                    postEl.className = 'post';
+                    postEl.innerHTML = `
+                        <div>
+                            <span class="post-author" onclick="loadPosts('${post.user_id}', '${postName}')">@${postName}</span> 
+                            <span class="post-date">${date}</span>
+                        </div>
+                        <div style="margin-top: 10px; white-space: pre-wrap;">${post.content}</div>
+                    `;
+                    container.appendChild(postEl);
+                });
+            }
+        }
+    </script>
+</body>
+</html>
